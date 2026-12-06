@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.qa/
+data/
+/runs/*
+!/runs/cnn_voice_current.json
+reports/previews/
+/reports/crema_audio_headers.json
+/reports/stage1.json
+/reports/stage1.md
+/reports/stage2_*.json
+/reports/training_time_estimate.json
+/reports/quality_audit/verification.json
+/reports/verification/

@@ -1,0 +1,82 @@
+{
+  "run": {
+    "model": "cnn",
+    "split": "speaker",
+    "seed": 71,
+    "parameters": {
+      "architecture": "panns_tone",
+      "dropout": 0.35,
+      "seed": 71,
+      "audio_teacher_sha256": "5240bdc47444e331bbeb54fd741d2b3f933a4526e84b0c17bf3593df94b13962",
+      "batch_size": 48,
+      "epochs": 24,
+      "patience": 8,
+      "listener_weight": 0.1,
+      "conv_lr": 0.00012,
+      "head_lr": 0.0005,
+      "weight_decay": 0.002,
+      "train_views": 4
+    },
+    "run_directory": "models/voice_cnn/894ead08ce69287b",
+    "checkpoint": "model.pt",
+    "checkpoint_sha256": "894ead08ce69287b23dd88e8f24706de4c14d9d46b8493727e4fcc08b506f4dc",
+    "validation": {
+      "macro_f1": 0.6211977127172861,
+      "uar": 0.6255952380952381,
+      "accuracy": 0.6231707317073171,
+      "confusion_matrix": [
+        [
+          114,
+          8,
+          5,
+          9,
+          4,
+          0
+        ],
+        [
+          16,
+          63,
+          14,
+          16,
+          15,
+          16
+        ],
+        [
+          7,
+          7,
+          88,
+          10,
+          6,
+          22
+        ],
+        [
+          15,
+          10,
+          22,
+          87,
+          6,
+          0
+        ],
+        [
+          2,
+          1,
+          7,
+          12,
+          87,
+          11
+        ],
+        [
+          2,
+          12,
+          35,
+          9,
+          10,
+          72
+        ]
+      ]
+    },
+    "selection_score": 0.5629493795817901,
+    "best_epoch": 21
+  },
+  "selection_sha256": "0ead985a6258e0d252696fc8652dd3916b6d2a72b68d9cc6ce4414b3137234e9"
+}
