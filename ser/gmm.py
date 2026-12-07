@@ -138,6 +138,9 @@ class GMMClassifier:
         return np.array([[model.score_samples(sequence).mean() + np.log(1 / 6) / len(sequence)
                           for model in self.models_] for sequence in sequences])
 
+    def score_vectors(self, vectors):
+        return np.column_stack([model.score_samples(vectors) for model in self.models_]) + np.log(1 / 6)
+
     def save(self, path):
         np.savez(path, weights=np.stack([m.weights_ for m in self.models_]),
                  means=np.stack([m.means_ for m in self.models_]),

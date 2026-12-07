@@ -12,7 +12,7 @@ from PySide6.QtGui import QAction, QBrush, QColor, QFont, QFontDatabase, QKeySeq
 from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QComboBox, QFileDialog,
-    QFrame, QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMainWindow,
+    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMainWindow,
     QMessageBox, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
     QToolButton, QScrollArea, QVBoxLayout, QWidget,
 )
@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from .audio import AUDIO_EXTENSIONS, AUDIO_FILTER, AUDIO_FORMATS, SAMPLE_RATE, AudioPreview, load_preview, log_mel_preview
 from .plots import SignalPlot
 from .theme import ACCENT, STYLE
-from ser.inference import PROJECT, deployed_cnn
+from ser.inference import PROJECT, deployed_cnn, deployed_gmm
 from ser.voice_service import VoiceSession
 
 CLASS_NAMES = [("ANG", "Гнев"), ("DIS", "Отвращение"), ("FEA", "Страх"),
@@ -142,9 +142,12 @@ class MainWindow(QMainWindow):
         self.loading_audio = False
         self.last_audio_dir = ""
         self.samples_dir = None
+        self.demo_dir = PROJECT / "data/audio_demos"
+        self.background_available = False
         prepared = PROJECT / "data/prepared"
         try:
             directory = json.loads((prepared / "current.json").read_text(encoding="utf-8"))["directory"]
+            self.background_available = (prepared / directory / "background.wav").is_file()
             samples = prepared / directory / "samples"
             if samples.is_dir() and any(samples.glob("*.wav")):
                 self.samples_dir = samples
@@ -156,6 +159,10 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, KeyError) as error:
             self.cnn_run = None
             model_error = str(error)
+        try:
+            self.gmm_run = deployed_gmm()
+        except (OSError, ValueError, KeyError):
+            self.gmm_run = None
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.audio_output.setVolume(1.0)
@@ -178,6 +185,8 @@ class MainWindow(QMainWindow):
         self.examples_action = QAction("Открыть пример CREMA-D…", self)
         self.examples_action.setEnabled(self.samples_dir is not None)
         self.examples_action.triggered.connect(self.choose_example)
+        self.demo_action = QAction("Открыть файл для демонстрации…", self)
+        self.demo_action.triggered.connect(self.choose_demo)
         self.export_action = QAction("Сохранить сведения в JSON…", self)
         self.export_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
         self.export_action.setEnabled(False)
@@ -188,15 +197,70 @@ class MainWindow(QMainWindow):
         file_menu = self.menuBar().addMenu("Файл")
         file_menu.addAction(self.open_action)
         file_menu.addAction(self.examples_action)
+        if self.demo_dir.is_dir():
+            file_menu.addAction(self.demo_action)
         file_menu.addSeparator()
         file_menu.addAction(self.export_action)
         file_menu.addSeparator()
         file_menu.addAction(close_action)
         help_menu = self.menuBar().addMenu("Справка")
+        self.quality_action = help_menu.addAction("Качество моделей…")
+        self.quality_action.triggered.connect(self.show_quality)
         about_action = help_menu.addAction("О программе")
         about_action.triggered.connect(lambda: QMessageBox.information(
             self, "О программе", "Распознавание эмоций по голосу с помощью CNN, обученной на голосах из CREMA-D.\n\n"
             f"Поддерживаемые форматы: {AUDIO_FORMATS}."))
+
+    def show_quality(self):
+        headers = ["Условие"]
+        rows = [[name if snr is None else f"{name} · SNR {snr} дБ"] for _, name, snr in CONDITIONS]
+        sources = (
+            (self.cnn_run, "CNN", "tone_refined", "candidate_sha256", "calibrated"),
+            (self.gmm_run, "GMM", "voice_gmm", "checkpoint_sha256", "current"),
+        )
+        for run, model, directory, checksum, selected in sources:
+            if run is None:
+                continue
+            try:
+                report = json.loads((PROJECT / "reports" / directory / "evaluation.json").read_text(encoding="utf-8"))
+                if (report[checksum] != run["checkpoint_sha256"]
+                        or report.get("parameters", run["parameters"]) != run["parameters"]):
+                    continue
+                values = [report["conditions"][kind if snr is None else f"{kind}{snr}"][selected]
+                          for kind, _, snr in CONDITIONS]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            headers.extend(f"{model} · {metric}" for metric in ("Accuracy", "Macro-F1", "UAR"))
+            for row, value in zip(rows, values):
+                row.extend(f"{value[key]:.2%}".replace(".", ",") for key in ("accuracy", "macro_f1", "uar"))
+        if len(headers) == 1:
+            QMessageBox.information(self, "Качество моделей", "Отчёт для подключённых весов недоступен.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Качество моделей · CREMA-D")
+        dialog.resize(1010 if len(headers) > 4 else 660, 400)
+        content = QVBoxLayout(dialog)
+        content.addWidget(label("Тест CREMA-D · 1 142 записи · 14 дикторов, отложенных до теста"))
+        results = table(headers, len(rows))
+        results.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        for index, row in enumerate(rows):
+            for column, value in enumerate(row):
+                item = QTableWidgetItem(value)
+                if column:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                results.setItem(index, column, item)
+        content.addWidget(results, 1)
+        content.addWidget(label(
+            "Accuracy — доля верных ответов. Macro-F1 — среднее F1 шести эмоций. UAR — средняя полнота шести эмоций. "
+            "Оценки под записью показывают прогноз для конкретного файла.",
+            muted=True, wrap=True,
+        ))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Закрыть")
+        buttons.rejected.connect(dialog.reject)
+        content.addWidget(buttons)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _panel(self, title):
         frame = QFrame()
@@ -359,11 +423,18 @@ class MainWindow(QMainWindow):
         inspector.setMaximumWidth(448)
         rail = QVBoxLayout(inspector)
         rail.setContentsMargins(0, 0, 0, 0)
-        panel, box = self._panel("Распознавание · CNN")
+        panel, box = self._panel("Распознавание" if self.gmm_run else "Распознавание · CNN")
         box.setSpacing(10)
         self.model_state = label("Чекпойнт CNN недоступен", muted=True)
         self.model_state.setVisible(not self.cnn_run)
         box.addWidget(self.model_state)
+        self.model_combo = QComboBox()
+        self.model_combo.setAccessibleName("Модель распознавания")
+        self.model_combo.addItem("CNN · Log-Mel", self.cnn_run)
+        if self.gmm_run:
+            self.model_combo.addItem("GMM · MFCC", self.gmm_run)
+        self.model_combo.setVisible(bool(self.gmm_run))
+        box.addWidget(self.model_combo)
         self.details_button = QToolButton()
         self.details_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.details_button.setProperty("variant", "quiet")
@@ -373,10 +444,16 @@ class MainWindow(QMainWindow):
         box.addWidget(self.details_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.noise_combo = QComboBox()
         self.noise_combo.setAccessibleName("Тип шума и отношение сигнал/шум")
-        self.noise_combo.setToolTip("При 0 дБ мощности сигнала и добавленного шума равны.")
+        self.noise_combo.setToolTip("SNR — отношение сигнал/шум. Чем меньше SNR, тем сильнее добавленный шум.")
         for kind, text, snr in CONDITIONS:
-            self.noise_combo.addItem("Исходная запись" if snr is None else f"{text} · {snr} дБ", (kind, snr))
+            self.noise_combo.addItem("Исходная запись" if snr is None else f"{text} · SNR {snr} дБ", (kind, snr))
+            if kind == "background" and not self.background_available:
+                item = self.noise_combo.model().item(self.noise_combo.count() - 1)
+                item.setEnabled(False)
+                item.setToolTip("Подготовьте фоновый WAV по инструкции в docs/dataset.md.")
         box.addWidget(self.noise_combo)
+        self.snr_hint = label("20 дБ — слабый шум · 0 дБ — равная мощность", muted=True, wrap=True)
+        box.addWidget(self.snr_hint)
         self.recognize_button = QPushButton("Распознать эмоцию")
         self.recognize_button.setProperty("variant", "primary")
         self.recognize_button.setEnabled(False)
@@ -394,7 +471,7 @@ class MainWindow(QMainWindow):
         self.predicted_label = label("—")
         self.predicted_label.setProperty("role", "emotion")
         results.addWidget(self.predicted_label)
-        self.noisy_label = label("")
+        self.noisy_label = label("", wrap=True)
         self.noisy_label.hide()
         results.addWidget(self.noisy_label)
         results.addSpacing(6)
@@ -421,6 +498,7 @@ class MainWindow(QMainWindow):
         box.addWidget(self.result_section)
         self.result_section.hide()
         self.noise_combo.currentIndexChanged.connect(self.clear_prediction)
+        self.model_combo.currentIndexChanged.connect(self.change_model)
         self.update_details()
         rail.addWidget(panel)
         rail.addStretch(1)
@@ -440,6 +518,11 @@ class MainWindow(QMainWindow):
             path, _ = QFileDialog.getOpenFileName(self, "Примеры CREMA-D", str(self.samples_dir), AUDIO_FILTER)
             if path:
                 self.load_file(path)
+
+    def choose_demo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Файлы для демонстрации", str(self.demo_dir), AUDIO_FILTER)
+        if path:
+            self.load_file(path)
 
     def _dropped_audio(self, event):
         urls = event.mimeData().urls()
@@ -489,9 +572,10 @@ class MainWindow(QMainWindow):
         self.open_action.setEnabled(False)
         self.export_action.setEnabled(False)
         self.examples_action.setEnabled(False)
+        self.demo_action.setEnabled(False)
         self.welcome_open.setEnabled(False)
         self.open_button.setEnabled(False)
-        for widget in (self.noise_combo, self.recognize_button, self.details_button):
+        for widget in (self.model_combo, self.noise_combo, self.recognize_button, self.details_button):
             widget.setEnabled(False)
         self.thread = worker
         worker.result.connect(handler, Qt.ConnectionType.QueuedConnection)
@@ -551,12 +635,20 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def recognize(self):
-        if self.thread is not None or self.preview is None or not self.cnn_run or self.signal_issue:
+        run = self.model_combo.currentData()
+        if self.thread is not None or self.preview is None or not run or self.signal_issue:
             return
         self.clear_prediction()
         kind, snr = self.noise_combo.currentData()
         self.recognize_button.setText("Распознаю…")
-        self.start_worker(PredictionWorker(self.preview, self.cnn_run, kind, snr, self.session), self.apply_prediction)
+        self.start_worker(PredictionWorker(self.preview, run, kind, snr, self.session), self.apply_prediction)
+
+    @Slot()
+    def change_model(self):
+        self.clear_prediction()
+        run = self.model_combo.currentData()
+        self.model_state.setVisible(run is None)
+        self.recognize_button.setEnabled(bool(run and self.preview is not None and not self.signal_issue))
 
     @Slot()
     def clear_prediction(self):
@@ -565,7 +657,7 @@ class MainWindow(QMainWindow):
         self.predicted_label.setText("—")
         self.predicted_label.setStyleSheet("")
         self.noisy_label.clear()
-        self.result_caption.setText("Прогноз CNN")
+        self.result_caption.setText("Прогноз")
         self.noisy_label.setStyleSheet("")
         self.noisy_label.hide()
         if self.comparison is not None:
@@ -597,12 +689,15 @@ class MainWindow(QMainWindow):
         clean_code = clean["emotion"]
         self.predicted_label.setText(names[clean_code])
         self.predicted_label.setStyleSheet(f"color: {EMOTION_COLORS[clean_code]};")
+        probabilities = clean["score_type"] == "softmax_probability"
+        model = clean["model"].upper()
         if noisy:
             code = noisy["emotion"]
-            self.noisy_label.setText(f"С шумом: {names[code]}")
+            self.noisy_label.setText(f"С шумом — {names[code]}" + (" · класс изменился" if code != clean_code else ""))
             self.noisy_label.setStyleSheet(f"color: {EMOTION_COLORS[code]};")
         self.noisy_label.setVisible(bool(noisy))
-        self.result_caption.setText("Исходная запись" if noisy else "Прогноз CNN")
+        caption = f"Исходная запись · {model}" if noisy else f"Прогноз {model}"
+        self.result_caption.setText(caption if probabilities else f"{caption} · баллы")
         if self.comparison is not None:
             self.listen_combo.setItemText(1, self.noise_combo.currentText())
             self.listen_combo.show()
@@ -616,7 +711,7 @@ class MainWindow(QMainWindow):
             for row, (code, _) in enumerate(CLASS_NAMES):
                 value = prediction["scores"][code]
                 item = self.results_table.item(row, column)
-                item.setText(f"{value:.1%}")
+                item.setText(f"{value:.1%}" if probabilities else f"{value:.2f}")
                 font = item.font()
                 font.setBold(code == prediction["emotion"])
                 item.setFont(font)
@@ -629,6 +724,7 @@ class MainWindow(QMainWindow):
     def update_details(self):
         expanded = self.details_button.isChecked()
         self.noise_combo.setVisible(expanded)
+        self.snr_hint.setVisible(expanded)
         self.details_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
         active_noise = self.noise_combo.currentIndex() > 0
         self.details_button.setText(self.noise_combo.currentText() if active_noise and not expanded else "Сравнить с шумом")
@@ -640,15 +736,16 @@ class MainWindow(QMainWindow):
         self.open_action.setEnabled(True)
         self.export_action.setEnabled(self.preview is not None)
         self.examples_action.setEnabled(self.samples_dir is not None)
+        self.demo_action.setEnabled(self.demo_dir.is_dir())
         self.welcome_open.setEnabled(True)
         self.open_button.setEnabled(True)
         self.welcome_open.setText("Открыть запись…")
         self.open_button.setText("Открыть другую…")
         self.recognize_button.setText("Распознать эмоцию")
         self.update_media_status(self.player.mediaStatus())
-        for widget in (self.noise_combo, self.details_button):
+        for widget in (self.model_combo, self.noise_combo, self.details_button):
             widget.setEnabled(True)
-        self.recognize_button.setEnabled(bool(self.cnn_run and self.preview is not None and not self.signal_issue))
+        self.recognize_button.setEnabled(bool(self.model_combo.currentData() and self.preview is not None and not self.signal_issue))
         self.recognize_button.setToolTip(self.signal_issue)
         if self.close_requested:
             self.close()
@@ -718,7 +815,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Сохранить сведения", Path(self.preview.path).stem + ".json", "JSON (*.json)")
         if path:
             info = self.preview.metadata()
-            info.update(model_connected=bool(self.cnn_run), prediction=self.prediction)
+            info.update(model_connected=bool(self.model_combo.currentData()), prediction=self.prediction)
             self.save_text(path, json.dumps(info, ensure_ascii=False, indent=2))
 
     def save_text(self, path, content):

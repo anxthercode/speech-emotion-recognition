@@ -42,6 +42,18 @@ foreach ($file in $files) {
 
 Итоговая оценка на CPU использует отложенных дикторов CREMA-D и Berlin EmoDB. Флаг `--activate` подключает модель, прошедшую критерии точности и устойчивости. Без этого флага последняя команда выполняет оценку и сохраняет результаты в каталоге эксперимента.
 
+## GMM на MFCC
+
+Подготовьте CREMA-D и установите зависимости обучения. Для объединения оценок нужна покадровая GMM из серии `tools.train_robust_classical`. Первый шаг обучает пофразовые GMM, второй подбирает вес объединения на валидации, третий измеряет качество на отложенных дикторах.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.train_utterance_gmm
+.\.venv\Scripts\python.exe -m tools.train_utterance_gmm --blend
+.\.venv\Scripts\python.exe -m tools.train_utterance_gmm --evaluate
+```
+
+[Результаты GMM](../reports/voice_gmm/REPORT.md)
+
 ## CNN с акустическими фильтрами AudioSet
 
 Этот эксперимент продолжает сравнение с CNN из раздела ниже. Скачайте [веса PANNs CNN10](https://zenodo.org/records/3987831/files/Cnn10_mAP%3D0.380.pth?download=1) и сохраните их в `.qa/panns-cnn10-audioset.pth`. Создайте папку `.qa`, если её ещё нет. Команда обучения проверяет контрольную сумму. Вход приложения по-прежнему содержит 64 полосы Log-Mel при 16 кГц.

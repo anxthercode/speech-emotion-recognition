@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .features import AudioConfig, evaluation_starts, extract_features, log_mel_window, mono_resample
+from .features import AudioConfig, evaluation_starts, extract_features, log_mel_window, mfcc_features, mono_resample
 from .noise import mix_at_snr, noise_segment, stable_seed
 from .splits import LABELS
 
@@ -76,6 +76,16 @@ def deployed_cnn(project=PROJECT):
     return run
 
 
+def deployed_gmm(project=PROJECT):
+    pointer = Path(project) / "models/voice_gmm/current.json"
+    if not pointer.is_file():
+        return None
+    run = json.loads(pointer.read_text(encoding="utf-8"))
+    if run["model"] != "gmm" or run["split"] != "speaker":
+        raise ValueError("Для сравнения нужна GMM разбиения по дикторам.")
+    return run
+
+
 class Predictor:
     def __init__(self, run, device="cpu", project=PROJECT):
         self.run = run
@@ -115,6 +125,14 @@ class Predictor:
             from .gmm import GMMClassifier
             self.model = GMMClassifier.load(path)
             self.score_type = "mean_log_posterior_score"
+            self.frame_gmm = None
+            parameters = run["parameters"]
+            if "utterance_weight" in parameters:
+                frame_path = directory / "model_frame.npz"
+                if hashlib.sha256(frame_path.read_bytes()).hexdigest() != parameters["frame_checkpoint_sha256"]:
+                    raise ValueError(f"Контрольная сумма покадровой GMM не совпадает: {frame_path}")
+                self.frame_gmm = GMMClassifier.load(frame_path)
+                self.score_type = "standardized_gmm_log_score"
         else:
             import joblib
             self.model = joblib.load(path)
@@ -128,7 +146,19 @@ class Predictor:
             x = (np.stack(values) - self.mean) / self.std
             return self.model.predict(x), self.model.decision_function(x)
         if self.name == "gmm":
-            scores = self.model.decision_function([(x - self.mean) / self.std for x in values])
+            if self.run["parameters"].get("architecture") == "utterance_mfcc":
+                from .gmm_features import project_mfcc, utterance_mfcc
+
+                recipe = self.run["parameters"]["feature_recipe"]
+                vectors = [utterance_mfcc(x, recipe) for x in values]
+                scores = self.model.score_vectors(project_mfcc(vectors, self.metadata["utterance_transform"]))
+                if self.frame_gmm is not None:
+                    from .gmm_features import blend_log_scores
+
+                    frame_scores = self.frame_gmm.decision_function([(x - self.mean) / self.std for x in values])
+                    scores = blend_log_scores(frame_scores, scores, self.run["parameters"]["utterance_weight"])
+            else:
+                scores = self.model.decision_function([(x - self.mean) / self.std for x in values])
         else:
             torch = self.torch
             windows = (np.concatenate(values) - self.mean[None, :, None]) / self.std[None, :, None]
@@ -150,6 +180,8 @@ class Predictor:
         if self.name == "cnn":
             starts = evaluation_starts(len(mono), self.config)
             features = {"log_mel": np.stack([log_mel_window(mono, start, self.config) for start in starts])}
+        elif self.name == "gmm":
+            features = {"mfcc": mfcc_features(mono, self.config)}
         else:
             features = extract_features(mono, self.config)
         predicted, scores = self.predict_batch([features])

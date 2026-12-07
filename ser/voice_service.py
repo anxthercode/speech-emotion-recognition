@@ -79,7 +79,7 @@ def serve():
     import torch
 
     torch.set_num_threads(2)
-    predictor = None
+    predictors = {}
     source, sink = sys.stdin.buffer, sys.stdout.buffer
     for line in source:
         header = json.loads(line)
@@ -89,8 +89,11 @@ def serve():
         mixture = b""
         try:
             run = header["run"]
+            name = run["model"]
+            predictor = predictors.get(name)
             if predictor is None or predictor.run != run:
                 predictor = Predictor(run, "cpu")
+                predictors[name] = predictor
 
             def keep_mix(mixed, rate):
                 nonlocal mixture

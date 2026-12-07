@@ -1,0 +1,196 @@
+{
+  "model": "gmm",
+  "split": "speaker",
+  "seed": 149,
+  "parameters": {
+    "architecture": "utterance_mfcc",
+    "feature_recipe": "quantiles",
+    "pca_components": 32,
+    "training_snr_db": [
+      -1,
+      21
+    ],
+    "n_components": 6,
+    "variance_floor": 0.03,
+    "max_iter": 25,
+    "n_init": 2,
+    "seed": 149,
+    "utterance_weight": 0.8,
+    "frame_checkpoint_sha256": "e5cbd90c5cbd3d05a4d3a0b1cf6500006e653dd087aa00518fc36a18fd3466e3"
+  },
+  "run_directory": "models/voice_gmm/bcb8b1eb7e021ec4",
+  "checkpoint": "model.npz",
+  "checkpoint_sha256": "1bfe0dabcb23e1158fe5fab2df8b25f54e7a5937628b90c20b9f923057c411da",
+  "recipe": "quantiles",
+  "pca_components": 32,
+  "mixture_components": 6,
+  "validation_mean_macro_f1": 0.3833082514176634,
+  "validation": {
+    "clean": {
+      "macro_f1": 0.4409178277725818,
+      "uar": 0.4569118173908593,
+      "accuracy": 0.4553415061295972,
+      "confusion_matrix": [
+        [
+          148,
+          9,
+          12,
+          19,
+          5,
+          2
+        ],
+        [
+          30,
+          52,
+          11,
+          32,
+          39,
+          31
+        ],
+        [
+          25,
+          11,
+          52,
+          35,
+          19,
+          53
+        ],
+        [
+          48,
+          13,
+          16,
+          73,
+          37,
+          8
+        ],
+        [
+          9,
+          15,
+          9,
+          21,
+          87,
+          26
+        ],
+        [
+          1,
+          18,
+          12,
+          14,
+          42,
+          108
+        ]
+      ]
+    },
+    "white": {
+      "macro_f1": 0.3483371449145178,
+      "uar": 0.3621423819028609,
+      "accuracy": 0.36514886164623467,
+      "confusion_matrix": [
+        [
+          129,
+          2,
+          8,
+          54,
+          1,
+          1
+        ],
+        [
+          30,
+          21,
+          35,
+          59,
+          24,
+          26
+        ],
+        [
+          30,
+          10,
+          63,
+          40,
+          13,
+          39
+        ],
+        [
+          55,
+          10,
+          27,
+          83,
+          15,
+          5
+        ],
+        [
+          9,
+          21,
+          33,
+          49,
+          40,
+          15
+        ],
+        [
+          3,
+          16,
+          51,
+          14,
+          30,
+          81
+        ]
+      ]
+    },
+    "pink": {
+      "macro_f1": 0.3606697815658905,
+      "uar": 0.3716976303802651,
+      "accuracy": 0.37302977232924694,
+      "confusion_matrix": [
+        [
+          109,
+          10,
+          10,
+          61,
+          2,
+          3
+        ],
+        [
+          24,
+          30,
+          34,
+          29,
+          23,
+          55
+        ],
+        [
+          28,
+          4,
+          57,
+          30,
+          8,
+          68
+        ],
+        [
+          46,
+          17,
+          42,
+          60,
+          14,
+          16
+        ],
+        [
+          7,
+          14,
+          30,
+          20,
+          53,
+          43
+        ],
+        [
+          2,
+          10,
+          39,
+          8,
+          19,
+          117
+        ]
+      ]
+    }
+  },
+  "utterance_weight": 0.8
+}
