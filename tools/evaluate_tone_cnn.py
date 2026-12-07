@@ -49,6 +49,7 @@ def compare(items, models):
     labels = np.asarray(labels)
     speakers = np.asarray(speakers)
     scores = {key: np.concatenate(value) for key, value in buffers.items()}
+    scores["previous"] = scale_probabilities(scores["previous"], models["previous"].metadata.get("temperature", 1.))
     scores["calibrated"] = scale_probabilities(scores["candidate"], models["candidate"].metadata["temperature"])
     result = {"n": len(labels), "speakers": len(np.unique(speakers))}
     for key, probs in scores.items():

@@ -8,12 +8,11 @@ from .train_voice_cnn import RecorderAudio
 from .train_robust_cnn import AugmentedLogMel, ValidationData, PARAMETERS
 from filelock import FileLock
 import numpy as np
-from scipy.optimize import minimize_scalar
 from threadpoolctl import threadpool_limits
 import torch
 from torch.nn import functional as F
 
-from ser.confidence import scale_probabilities
+from ser.confidence import fit_temperature
 from ser.dataset import PreparedDataset
 from ser.inference import PROJECT, Predictor
 from ser.tone_cnn import ToneCNN
@@ -25,7 +24,7 @@ OUT = Path("runs/tone_cnn")
 SEED = 71
 
 
-def targets_with_listeners(records):
+def targets_with_listeners(records, weight=.10):
     path = PROJECT / "data/raw/CREMA-D/processedResults/tabulatedVotes.csv"
     with path.open(encoding="utf-8-sig", newline="") as stream:
         votes = {row["fileName"]: [int(row[k]) for k in ("A", "D", "F", "H", "N", "S")]
@@ -34,7 +33,7 @@ def targets_with_listeners(records):
     for i, row in enumerate(records):
         counts = np.asarray(votes.get(row["file_id"], [0] * 6))
         if counts.sum():
-            targets[i] = .90 * targets[i] + .10 * counts / counts.sum()
+            targets[i] = (1 - weight) * targets[i] + weight * counts / counts.sum()
     return torch.from_numpy(targets)
 
 
@@ -130,7 +129,7 @@ def train(weights, device):
             views[kind] = (torch.cat(encoded), view.owners)
             del view
     train_x = train_cache(model, data, device, amp)
-    targets = targets_with_listeners(data.records)
+    targets = targets_with_listeners(data.records, params["listener_weight"])
     optimizer = torch.optim.AdamW([{"params": model.conv_block4.parameters(), "lr": params["conv_lr"]},
                                    {"params": model.head.parameters(), "lr": params["head_lr"]}],
                                   weight_decay=params["weight_decay"])
@@ -175,11 +174,7 @@ def train(weights, device):
     cal_p = np.concatenate([p[calibration] for p in probabilities.values()])
     cal_y = np.tile(labels[calibration], len(probabilities))
 
-    def nll(t):
-        return -np.log(scale_probabilities(cal_p, t)[np.arange(len(cal_y)), cal_y].clip(1e-12)).mean()
-
-    fit = minimize_scalar(nll, bounds=(.4, 4.), method="bounded")
-    temperature = float(fit.x) if fit.success and nll(fit.x) < nll(1.) else 1.
+    temperature = fit_temperature(cal_y, cal_p)
     info = metadata(data, "cnn", params, SEED)
     info.update(amp_enabled=amp, temperature=temperature, calibration_speakers=sorted(calibration_ids.tolist()))
     write_json(OUT / "metadata.json", info)

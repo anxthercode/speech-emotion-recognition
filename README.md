@@ -39,4 +39,4 @@ py -3.12 -m venv .venv
 
 ## Модель
 
-CNN анализирует Log-Mel-спектрограмму и обучена на записях CREMA-D. [Качество распознавания](reports/tone_cnn/REPORT.md) · [Обучение](docs/training.md) · [Источники и лицензии](THIRD_PARTY.md).
+CNN анализирует Log-Mel-спектрограмму и обучена на записях CREMA-D. [Качество распознавания](reports/tone_refined/REPORT.md) · [Обучение](docs/training.md) · [Источники и лицензии](THIRD_PARTY.md).

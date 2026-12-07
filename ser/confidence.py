@@ -12,6 +12,17 @@ def scale_probabilities(probabilities, temperature):
     return weights / weights.sum(axis=1, keepdims=True)
 
 
+def fit_temperature(labels, probabilities):
+    from scipy.optimize import minimize_scalar
+
+    def nll(temperature):
+        calibrated = scale_probabilities(probabilities, temperature)
+        return -np.log(calibrated[np.arange(len(labels)), labels].clip(1e-12)).mean()
+
+    fit = minimize_scalar(nll, bounds=(.4, 4.), method="bounded")
+    return float(fit.x) if fit.success and nll(fit.x) < nll(1.) else 1.
+
+
 def confidence_metrics(labels, probabilities):
     labels = np.asarray(labels)
     predicted = probabilities.argmax(1)

@@ -2,81 +2,126 @@
   "run": {
     "model": "cnn",
     "split": "speaker",
-    "seed": 71,
+    "seed": 113,
     "parameters": {
       "architecture": "panns_tone",
       "dropout": 0.35,
-      "seed": 71,
+      "seed": 113,
       "audio_teacher_sha256": "5240bdc47444e331bbeb54fd741d2b3f933a4526e84b0c17bf3593df94b13962",
       "batch_size": 48,
-      "epochs": 24,
-      "patience": 8,
+      "epochs": 14,
+      "patience": 6,
       "listener_weight": 0.1,
-      "conv_lr": 0.00012,
-      "head_lr": 0.0005,
+      "conv_lr": 8e-05,
+      "head_lr": 0.0002,
       "weight_decay": 0.002,
-      "train_views": 4
+      "train_views": "new crops each epoch",
+      "parent_sha256": "894ead08ce69287b23dd88e8f24706de4c14d9d46b8493727e4fcc08b506f4dc",
+      "block3_lr": 3.5e-05,
+      "noise_sources": {
+        "Babble_4.wav": "e1cba0f37b977a8bbeae2f5882534c361d5112baae055a8c7413348a679ddc30",
+        "Bus_1.wav": "834b717f9262ab1ee2eb9cb966a4ebe8dee693440ae5e1809fa9b19ea84604ea",
+        "Cafe_1.wav": "01d07e26f081b28af2229bb3ebe134c42d67b4a97603495d8f48ef4be9c40a51",
+        "Car_1.wav": "b8a53f8daca83e98f36a05525da290171801bbc2b98c4a68037aefaceec58c4a",
+        "CopyMachine_3.wav": "3b625ab14180cf481bf3de3cc8f90d51fd2e309eadb5c3f28b5f75792dbbbbbd",
+        "Hallway_1.wav": "ee9f424b442e8006b1e8099575678cb33b24139f14b98b8d90415ece7a73c8c9",
+        "Kitchen_1.wav": "28597a500ec4b272e16ee591cee2bd4b735f2893b046ad935a3736f3e5b22549",
+        "Metro_1.wav": "0a4130475fd26204415bcb5e258da4603f75b4b59bdd40ebfc43f9150d8c380c"
+      },
+      "real_noise_fraction": 0.25,
+      "unmodified_fraction": 0.2,
+      "snr_range_db": [
+        -2,
+        20
+      ],
+      "recipe_sha256": "101b80760f214103f312b80ae7e545c729700f874554bf3a983b70a3484fc2be",
+      "clean_fraction": 0.4,
+      "white_fraction": 0.3,
+      "pink_exponent_range": [
+        0.5,
+        1.7
+      ],
+      "batchnorm_refresh": {
+        "seed": 719,
+        "training_files": 1536,
+        "weights": [
+          0.09999999999999998,
+          0.9
+        ]
+      },
+      "merged_from": [
+        {
+          "checkpoint_sha256": "894ead08ce69287b23dd88e8f24706de4c14d9d46b8493727e4fcc08b506f4dc",
+          "best_epoch": 21,
+          "weight": 0.09999999999999998
+        },
+        {
+          "checkpoint_sha256": "bafa4f8fe15b406cd7eee0d85525a740f9c490c89e5372a8ebfa3074d6e4d24c",
+          "best_epoch": 11,
+          "weight": 0.9
+        }
+      ]
     },
-    "run_directory": "models/voice_cnn/894ead08ce69287b",
+    "run_directory": "models/voice_cnn/27aba1599c991532",
     "checkpoint": "model.pt",
-    "checkpoint_sha256": "894ead08ce69287b23dd88e8f24706de4c14d9d46b8493727e4fcc08b506f4dc",
+    "checkpoint_sha256": "27aba1599c99153247d6d58e30de52824ea5c615781bb24a0d72e7c6694cab25",
     "validation": {
-      "macro_f1": 0.6211977127172861,
-      "uar": 0.6255952380952381,
-      "accuracy": 0.6231707317073171,
+      "macro_f1": 0.6252564602985234,
+      "uar": 0.6323412698412699,
+      "accuracy": 0.6280487804878049,
       "confusion_matrix": [
         [
-          114,
-          8,
-          5,
+          117,
           9,
           4,
+          7,
+          3,
           0
         ],
         [
           16,
-          63,
-          14,
-          16,
-          15,
-          16
+          64,
+          13,
+          11,
+          18,
+          18
         ],
         [
-          7,
-          7,
-          88,
-          10,
+          8,
           6,
-          22
-        ],
-        [
-          15,
-          10,
-          22,
-          87,
-          6,
-          0
-        ],
-        [
-          2,
-          1,
-          7,
+          76,
           12,
-          87,
+          10,
+          28
+        ],
+        [
+          12,
+          8,
+          28,
+          81,
+          10,
+          1
+        ],
+        [
+          0,
+          1,
+          4,
+          7,
+          97,
           11
         ],
         [
-          2,
+          3,
+          8,
+          26,
+          11,
           12,
-          35,
-          9,
-          10,
-          72
+          80
         ]
       ]
     },
-    "selection_score": 0.5629493795817901,
-    "best_epoch": 21
+    "selection_score": 0.5669441847817996,
+    "best_epoch": 11
   },
-  "selection_sha256": "0ead985a6258e0d252696fc8652dd3916b6d2a72b68d9cc6ce4414b3137234e9"
+  "selection_sha256": "0292e5e947ca66fe060bca8851267057651f213c50121c48520d0d25b98af97e"
 }

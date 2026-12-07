@@ -14,6 +14,34 @@
 
 Для обучения на процессоре установите зависимости из `requirements-train.txt` и передавайте `--device cpu` скриптам, которые принимают этот параметр.
 
+## Дообучение готовой CNN
+
+Подготовьте CREMA-D и скачайте восемь тренировочных шумов из закреплённой версии MS-SNSD. Точные имена и SHA-256 исходников сохраняются в метаданных эксперимента. [Тренировочные шумы MS-SNSD](https://github.com/microsoft/MS-SNSD/tree/fe61c4ba0d9ac8dd7e23d719cc79f8947e1dc742/noise_train)
+
+```powershell
+$revision = 'fe61c4ba0d9ac8dd7e23d719cc79f8947e1dc742'
+$noiseDir = 'data/noise/ms-snsd/train'
+$files = 'Bus_1.wav', 'Cafe_1.wav', 'Car_1.wav', 'CopyMachine_3.wav',
+         'Hallway_1.wav', 'Kitchen_1.wav', 'Metro_1.wav', 'Babble_4.wav'
+New-Item -ItemType Directory -Force -Path $noiseDir | Out-Null
+foreach ($file in $files) {
+    Invoke-WebRequest "https://raw.githubusercontent.com/microsoft/MS-SNSD/$revision/noise_train/$file" -OutFile (Join-Path $noiseDir $file)
+}
+```
+
+Для внешней оценки сохраните [Berlin EmoDB 1.3](https://zenodo.org/records/7447302) в `.qa/emodb-1.3.0.zip`.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.refine_tone_cnn --device cuda --noise-dir data/noise/ms-snsd/train --output runs/tone_refined_seed113
+.\.venv\Scripts\python.exe -m tools.refine_tone_cnn --device cuda --noise-dir data/noise/ms-snsd/train --output runs/tone_refined_hard_labels --listener-weight 0
+.\.venv\Scripts\python.exe -m tools.select_refined_tone_cnn --selection runs/tone_refined_seed113/selection.json runs/tone_refined_hard_labels/selection.json --refresh-batchnorm data/noise/ms-snsd/train --output runs/tone_bn_90
+.\.venv\Scripts\python.exe -m tools.evaluate_refined_tone_cnn --selection runs/tone_bn_90/selection.json --emodb .qa/emodb-1.3.0.zip --activate
+```
+
+Оба запуска начинают с весов из `runs/cnn_voice_current.json` и различаются долей голосов слушателей в разметке. Для первого дообучения использован чекпойнт `894ead08ce69287b`. Если активная модель уже обновилась, укажите новые каталоги `--output` для следующей серии. Веса и их средние сравниваются по валидационным дикторам. Параметр `--refresh-batchnorm` смешивает выбранные веса с исходными в пропорции 90:10 и пересчитывает статистики BatchNorm двух старших блоков на обучающих записях. В приложение загружается один файл весов. [Метод усреднения весов](https://proceedings.mlr.press/v162/wortsman22a.html)
+
+Итоговая оценка на CPU использует отложенных дикторов CREMA-D и Berlin EmoDB. Флаг `--activate` подключает модель, прошедшую критерии точности и устойчивости. Без этого флага последняя команда выполняет оценку и сохраняет результаты в каталоге эксперимента.
+
 ## CNN с акустическими фильтрами AudioSet
 
 Этот эксперимент продолжает сравнение с CNN из раздела ниже. Скачайте [веса PANNs CNN10](https://zenodo.org/records/3987831/files/Cnn10_mAP%3D0.380.pth?download=1) и сохраните их в `.qa/panns-cnn10-audioset.pth`. Создайте папку `.qa`, если её ещё нет. Команда обучения проверяет контрольную сумму. Вход приложения по-прежнему содержит 64 полосы Log-Mel при 16 кГц.
